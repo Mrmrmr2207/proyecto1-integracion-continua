@@ -1,0 +1,35 @@
+# Configuración de referencia para Travis CI.
+# Debe probarse en el repositorio real antes de marcar Travis CI como integrado.
+
+language: minimal
+
+services:
+  - docker
+
+before_script:
+  - docker --version
+  - docker compose version
+  - docker compose up -d --build
+  - |
+    for attempt in $(seq 1 30); do
+      if curl --fail --silent http://localhost:5000/health; then
+        echo "API disponible"
+        break
+      fi
+      if [ "$attempt" -eq 30 ]; then
+        echo "La API no respondió en /health dentro del tiempo esperado"
+        docker compose logs
+        exit 1
+      fi
+      sleep 2
+    done
+
+script:
+  - curl --fail --silent http://localhost:5000/health
+  - curl --fail --silent http://localhost:5000/tareas
+  - |
+    curl --fail --silent --show-error       -X POST http://localhost:5000/tareas       -H "Content-Type: application/json"       -d '{"titulo":"Prueba automatizada Travis CI"}'
+
+after_script:
+  - docker compose logs
+  - docker compose down -v
